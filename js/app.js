@@ -10,6 +10,7 @@ import {
   validateReceiptTotal,
   calculateSettlement,
   buildSettlementShareText,
+  buildSettlementMessage,
   payerOutstandingCents,
   roundAmountSuggestions
 } from './calculator.js';
@@ -2149,7 +2150,17 @@ function renderStep4(container) {
 
   // Deelknoppen (punt 6, v8): de uitslag als korte tekst via het deelmenu van het toestel,
   // en een aparte knop voor de bonfoto. Geen waarschuwingen, geen contactenkoppeling.
-  const settlementText = buildSettlementShareText(result, t(lang, 'totalWord'));
+  const payerForText = session.paidById ? session.participants.find((p) => p.id === session.paidById) : null;
+  const settlementText = buildSettlementMessage(
+    result,
+    session.items,
+    {
+      title: t(lang, 'msgTitle'), bill: t(lang, 'msgBill'), vat: t(lang, 'msgVat'), tip: t(lang, 'msgTip'),
+      total: t(lang, 'msgTotal'), paidBy: t(lang, 'msgPaidBy'), paid: t(lang, 'msgPaid'), guest: t(lang, 'msgGuest'),
+      shared: t(lang, 'msgShared'), billExtra: t(lang, 'msgBillExtra'), carries: t(lang, 'msgCarries')
+    },
+    payerForText ? payerForText.name : null
+  );
   const resultShareRow = el('div', { className: 'share-row' });
   const resultShareFeedback = el('span', { className: 'muted', 'aria-live': 'polite' });
   resultShareRow.appendChild(
@@ -2160,7 +2171,18 @@ function renderStep4(container) {
       text: t(lang, 'shareResult'),
       onClick: async () => {
         if (navigator.share) {
-          try { await navigator.share({ title: t(lang, 'emailSubject'), text: settlementText }); } catch {}
+          // v28: de bonfoto gaat mee als het toestel tekst + foto samen kan delen
+          const payload = { title: t(lang, 'emailSubject'), text: settlementText };
+          if (
+            lastReceiptFile &&
+            typeof lastReceiptFile.type === 'string' &&
+            lastReceiptFile.type.startsWith('image/') &&
+            typeof navigator.canShare === 'function' &&
+            navigator.canShare({ files: [lastReceiptFile], text: settlementText })
+          ) {
+            payload.files = [lastReceiptFile];
+          }
+          try { await navigator.share(payload); } catch {}
         } else {
           const copied = await copyTextReliable(settlementText);
           // Punt 7 (v9): bij mislukken ALTIJD een zichtbare melding, nooit stil falen

@@ -32,6 +32,7 @@ import {
   validateReceiptTotal,
   calculateSettlement,
   buildSettlementShareText,
+  buildSettlementMessage,
   roundAmountSuggestions
 } from '../js/calculator.js';
 import { LOCAL_OCR_MODELS, CACHE_NAME, APP_VERSION, APP_SHELL_URLS } from '../js/assets-manifest.js';
@@ -674,6 +675,30 @@ TOTAL
     const text = buildSettlementShareText(res, 'totaal');
     assertEqual(text, 'Jan € 14,50 · Els € 22,00 · totaal € 36,50');
     assertEqual(buildSettlementShareText({ perPerson: [] }), '', 'Lege afrekening geeft lege tekst');
+  });
+
+  test('v28 Afsluitmelding: bon, fooi, per persoon wat gegeten en betaald', () => {
+    const items = [
+      { id: '1', description: 'Pizza', qty: 1, unitPriceCents: 1450, lineTotalCents: 1450, assignedTo: ['jan'] },
+      { id: '2', description: 'Pasta', qty: 1, unitPriceCents: 2200, lineTotalCents: 2200, assignedTo: ['els'] },
+      { id: '3', description: 'Wijn', qty: 1, unitPriceCents: 1000, lineTotalCents: 1000, assignedTo: ['jan', 'els'] }
+    ];
+    const res = calculateSettlement({
+      items,
+      receiptTotalCents: 4650,
+      participants: [{ id: 'jan', name: 'Jan', settled: true }, { id: 'els', name: 'Els' }],
+      tipMode: 'target_total',
+      targetTotalCents: 5000
+    });
+    const text = buildSettlementMessage(res, items, {}, 'Els');
+    assertTrue(text.includes('Bon: € 46,50'), 'bontotaal');
+    assertTrue(text.includes('Fooi: € 3,50'), 'totale fooi');
+    assertTrue(text.includes('Totaal: € 50,00'), 'eindtotaal');
+    assertTrue(text.includes('Voorgeschoten door Els'), 'wie de bon betaalde');
+    assertTrue(text.includes('Jan: ') && text.includes('\u2713 betaald'), 'Jan staat als betaald');
+    assertTrue(text.includes('Pizza € 14,50'), 'regel van Jan');
+    assertTrue(text.includes('Wijn (gedeeld) € 5,00'), 'gedeelde regel');
+    assertEqual(buildSettlementMessage({ perPerson: [] }, [], {}), '', 'leeg blijft leeg');
   });
 
   test('V8.4 Schuinte-correctie: naam en prijs op een scheve regel worden toch gekoppeld', () => {

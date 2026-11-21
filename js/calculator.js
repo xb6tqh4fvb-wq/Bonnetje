@@ -711,6 +711,51 @@ export function buildSettlementShareText(result, totalWord = 'totaal') {
   return parts.join(' \u00b7 ');
 }
 
+/**
+ * v28: de volledige afsluitmelding voor de groep. Meerdere regels: kop, bon en fooi,
+ * en per persoon wat die had (met bedrag per regel), de eigen fooi, het eindbedrag en
+ * of het al betaald is. Alleen wat in de afrekening staat; niets verzinnen.
+ * `labels` komt uit de taalstrings; `paidByName` is wie de bon voorschoot (of null).
+ */
+export function buildSettlementMessage(result, items, labels, paidByName = null) {
+  if (!result || !Array.isArray(result.perPerson) || result.perPerson.length === 0) return '';
+  const L = labels || {};
+  const eur = formatCentsNL;
+  const lines = [];
+  lines.push(`\ud83e\uddfe ${L.title || 'Afrekening'}`);
+  lines.push('');
+  const tipTotal = (result.totalTipCents || 0) + (result.receiptTipCents || 0);
+  lines.push(`${L.bill || 'Bon'}: ${eur(result.billTotalCents)}`);
+  if (result.vatAddedCents > 0) lines.push(`${L.vat || 'Btw/belasting'}: ${eur(result.vatAddedCents)}`);
+  if (tipTotal > 0) lines.push(`${L.tip || 'Fooi'}: ${eur(tipTotal)}`);
+  lines.push(`${L.total || 'Totaal'}: ${eur(result.grandTotalCents)}`);
+  if (paidByName) lines.push(`${L.paidBy || 'Voorgeschoten door'} ${paidByName}`);
+
+  const active = (items || []).filter(isLineActive);
+  const breakdowns = result.itemBreakdowns || {};
+  for (const row of result.perPerson) {
+    lines.push('');
+    lines.push(`${row.name}: ${eur(row.totalCents)}${row.settled ? ` \u2713 ${L.paid || 'betaald'}` : ''}`);
+    if (row.hosted) {
+      lines.push(`  ${L.guest || 'te gast'}`);
+      continue;
+    }
+    for (const item of active) {
+      const share = breakdowns[item.id] ? breakdowns[item.id][row.id] : undefined;
+      if (!Number.isInteger(share) || share === 0) continue;
+      const sharedWith = Object.keys(breakdowns[item.id]).filter((id) => breakdowns[item.id][id] > 0).length;
+      const shared = sharedWith > 1 ? ` (${L.shared || 'gedeeld'})` : '';
+      lines.push(`  ${item.description || ''}${shared} ${eur(share)}`);
+    }
+    if (row.receiptExtraCents > 0) lines.push(`  ${L.billExtra || 'Fooi/belasting bon'} ${eur(row.receiptExtraCents)}`);
+    if (row.tipCents > 0) lines.push(`  ${L.tip || 'Fooi'} ${eur(row.tipCents)}`);
+    for (const c of row.carries || []) {
+      lines.push(`  ${L.carries || 'Voor'} ${c.guestName} ${eur(c.cents)}`);
+    }
+  }
+  return lines.join('\n');
+}
+
 // v25 (verzoek Henk): "Betaald door". Eén deelnemer schiet de hele bon voor;
 // de rest rekent met hem/haar af. Dit is presentatie bovenop de verdeling: de
 // kern blijft exact hetzelfde. Deze helper telt wat de voorschietter nog
